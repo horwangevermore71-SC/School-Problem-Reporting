@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบรายงานปัญหาในโรงเรียน</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght=300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getDatabase, ref, push, onValue, update, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+        
+        // 🛠️ อัปเดตคีย์ Firebase ชุดล่าสุด (อ้างอิงตามรูปภาพ image_36ec86.png ของคุณเรียบร้อยครับ) 🛠️
+        const firebaseConfig = {
+            apiKey: "AIzaSyDZRPH6RQjW71uACGPNyP2Ec1uldhFTLqo",
+            authDomain: "school-problem-report.firebaseapp.com",
+            databaseURL: "https://school-problem-report-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "school-problem-report",
+            storageBucket: "school-problem-report.firebasestorage.app",
+            messagingSenderId: "898481194707",
+            appId: "1:898481194707:web:a3aa6026c0be2e0308b626",
+            measurementId: "G-SFNXDWP935"
+        };
+
+        // เริ่มต้นระบบ Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // แปะฟังก์ชันเข้ากับ window เพื่อให้ปุ่มใน HTML เรียกใช้งานได้
+        window.dbRef = ref(db, 'reports');
+        window.pushData = push;
+        window.onValueData = onValue;
+        window.updateData = update;
+        window.removeData = remove;
+        window.dbInstance = db;
+    </script>
+
+    <style>
+        * { box-sizing: border-box; font-family: 'Sarabun', sans-serif; margin: 0; padding: 0; }
+        
+        body { 
+            background: linear-gradient(135deg, #f2eae1 0%, #e3d5c5 50%, #d4c2b1 100%);
+            background-attachment: fixed;
+            padding: 30px 40px; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        /* 🛠️ ขยายหน้าเว็บแผ่กว้างเต็มจอ ไม่เหลือขอบซ้าย-ขวาว่างเยอะตามที่คุณต้องการ */
+        .container { width: 100%; max-width: 100%; }
+        
+        .header-banner { 
+            background: linear-gradient(135deg, #544333 0%, #3a2e23 100%);
+            color: #ffffff; 
+            text-align: center; 
+            padding: 35px 20px; 
+            border-radius: 20px; 
+            box-shadow: 0 10px 30px rgba(58,46,35,0.15); 
+            margin-bottom: 25px;
+        }
+        .header-banner h1 { font-size: 2.4rem; font-weight: 700; letter-spacing: 0.5px; }
+
+        .nav-tabs { 
+            display: flex; 
+            background-color: rgba(255, 255, 255, 0.7); 
+            backdrop-filter: blur(10px);
+            padding: 8px; 
+            border-radius: 14px; 
+            box-shadow: 0 4px 20px rgba(0,0,0,0.03); 
+            margin-bottom: 25px; 
+            gap: 10px;
+            border: 1px solid rgba(255,255,255,0.6);
+        }
+        .tab-item { 
+            flex: 1;
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+            gap: 10px; 
+            padding: 16px 20px; 
+            color: #544333; 
+            text-decoration: none; 
+            font-size: 1.05rem; 
+            font-weight: 500; 
+            border-radius: 10px; 
+            cursor: pointer; 
+            transition: all 0.3s ease; 
+        }
+        .tab-item:hover { background-color: rgba(255, 255, 255, 0.5); }
+        .tab-item.active { 
+            background-color: #544333; 
+            color: white; 
+            font-weight: 700; 
+            box-shadow: 0 6px 15px rgba(84,67,51,0.2);
+        }
+
+        .main-card { 
+            background-color: #fffdfb; 
+            border-radius: 24px; 
+            padding: 45px; 
+            box-shadow: 0 15px 40px rgba(0,0,0,0.06); 
+            border: 1px solid rgba(255,255,255,0.8);
+        }
+        .card-title { 
+            display: flex; 
+            align-items: center; 
+            gap: 12px; 
+            color: #3a2e23; 
+            font-size: 1.5rem; 
+            font-weight: 700; 
+            margin-bottom: 30px; 
+            border-bottom: 2px solid #f2eae1; 
+            padding-bottom: 15px; 
+        }
+
+        .page-content { display: none; }
+        .page-content.active { display: block; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .category-label { font-size: 1rem; color: #4a5568; margin-bottom: 15px; font-weight: 600; }
+        .category-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 30px; }
+        .category-item { position: relative; }
+        .category-item input { position: absolute; opacity: 0; width: 0; height: 0; }
+        
+        .category-box { 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            border: 2px solid #e8e3db; 
+            border-radius: 16px; 
+            padding: 15px 10px; 
+            cursor: pointer; 
+            background-color: #fff; 
+            height: 102px; 
+            text-align: center; 
+            transition: all 0.25s ease; 
+        }
+        .category-box i { font-size: 1.8rem; margin-bottom: 8px; color: #b4a89c; transition: transform 0.3s; }
+        .category-box span { font-size: 0.88rem; color: #64748b; font-weight: 500; }
+        .category-box:hover { transform: translateY(-2px); }
+
+        .category-item input[value="อาคารสถานที่"]:checked + .category-box { border-color: #3182ce; background-color: #ebf8ff; color: #2b6cb0; box-shadow: 0 6px 15px rgba(49,130,206,0.15); }
+        .category-item input[value="อาคารสถานที่"]:checked + .category-box i { color: #3182ce; }
+        
+        .category-item input[value="อุปกรณ์การเรียน"]:checked + .category-box { border-color: #00b5d8; background-color: #e6fffa; color: #00a3c4; box-shadow: 0 6px 15px rgba(0,181,216,0.15); }
+        .category-item input[value="อุปกรณ์การเรียน"]:checked + .category-box i { color: #00b5d8; }
+        
+        .category-item input[value="ระบบน้ำประปา"]:checked + .category-box { border-color: #2b6cb0; background-color: #ebf8ff; color: #2c5282; box-shadow: 0 6px 15px rgba(43,108,176,0.15); }
+        .category-item input[value="ระบบน้ำประปา"]:checked + .category-box i { color: #2b6cb0; }
+        
+        .category-item input[value="ระบบไฟฟ้า"]:checked + .category-box { border-color: #dd6b20; background-color: #fffaf0; color: #c05621; box-shadow: 0 6px 15px rgba(221,107,32,0.15); }
+        .category-item input[value="ระบบไฟฟ้า"]:checked + .category-box i { color: #dd6b20; }
+        
+        .category-item input[value="ความสะอาด"]:checked + .category-box { border-color: #38a169; background-color: #f0fff4; color: #276749; box-shadow: 0 6px 15px rgba(56,161,105,0.15); }
+        .category-item input[value="ความสะอาด"]:checked + .category-box i { color: #38a169; }
+        
+        .category-item input[value="อื่นๆ"]:checked + .category-box { border-color: #4a5568; background-color: #edf2f7; color: #2d3748; box-shadow: 0 6px 15px rgba(74,85,104,0.15); }
+        .category-item input[value="อื่นๆ"]:checked + .category-box i { color: #4a5568; }
+        
+        .category-item input:checked + .category-box span { font-weight: 700; color: inherit; }
+
+        .form-group { margin-bottom: 25px; position: relative; }
+        .form-control { 
+            width: 100%; 
+            padding: 16px 18px; 
+            border: 1px solid #dcd7cf; 
+            border-radius: 12px; 
+            font-size: 1rem; 
+            outline: none; 
+            background: #fff; 
+            transition: all 0.2s;
+        }
+        .form-control:focus { 
+            border-color: #544333; 
+            box-shadow: 0 0 0 4px rgba(84,67,51,0.1); 
+        }
+        .char-counter { text-align: right; font-size: 0.8rem; color: #94a3b8; margin-top: 6px; }
+
+        .priority-wrapper { display: flex; gap: 25px; margin-bottom: 30px; background: #faf8f5; padding: 15px 20px; border-radius: 12px; border: 1px solid #e8e3db; }
+        .priority-radio { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.98rem; font-weight: 500; color: #4a5568; }
+        .priority-radio input { cursor: pointer; width: 18px; height: 18px; accent-color: #544333; }
+
+        .map-selector-box { border: 1px solid #e2e8f0; border-radius: 16px; padding: 25px; background: #fafafa; margin-bottom: 30px; }
+        .map-selector-box p { font-size: 1rem; font-weight: 600; margin-bottom: 15px; color: #334155; }
+        
+        .map-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+        .map-room-btn { 
+            padding: 14px 8px; 
+            border: 1px solid #e2e8f0; 
+            background: #fff; 
+            border-radius: 10px; 
+            cursor: pointer; 
+            font-size: 0.9rem; 
+            text-align: center; 
+            transition: all 0.2s; 
+            font-weight: 500; 
+            color: #475569; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.01);
+        }
+        .map-room-btn:hover { background: #f1f5f9; border-color: #cbd5e1; color: #0f172a; }
+        .map-room-btn.selected { 
+            background: #544333; 
+            color: white; 
+            border-color: #544333; 
+            font-weight: bold; 
+            box-shadow: 0 5px 12px rgba(84,67,51,0.2); 
+        }
+
+        .file-upload-box { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 25px; text-align: center; background: #fff; cursor: pointer; transition: all 0.2s; display: block; }
+        .file-upload-box:hover { border-color: #544333; background: #fafaf9; }
+        .file-upload-box i { font-size: 2rem; color: #64748b; margin-bottom: 8px; }
+        .preview-container { display: none; margin-top: 15px; text-align: center; position: relative; }
+        .preview-image { max-width: 160px; max-height: 160px; border-radius: 10px; border: 2px solid #e2e8f0; object-fit: cover; }
+        .btn-remove-preview { position: absolute; top: -8px; right: calc(50% - 90px); background: #ef4444; color: white; border: none; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; font-size: 0.9rem; display: flex; align-items: center; justify-content: center; }
+
+        .btn-submit { 
+            width: 100%; 
+            background: linear-gradient(135deg, #544333 0%, #3a2e23 100%);
+            color: white; 
+            border: none; 
+            padding: 18px; 
+            border-radius: 12px; 
+            font-size: 1.15rem; 
+            font-weight: bold;
+            cursor: pointer; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            gap: 10px; 
+            box-shadow: 0 8px 25px rgba(84,67,51,0.15);
+            transition: all 0.3s;
+        }
+        .btn-submit:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(84,67,51,0.25); }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 35px; }
+        .stat-card { background: #ffffff; border: 1px solid #f1f5f9; border-radius: 16px; padding: 22px; display: flex; align-items: center; gap: 18px; }
+        .stat-icon { width: 50px; height: 50px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
+        .stat-info .stat-value { font-size: 1.8rem; font-weight: 700; color: #1e293b; line-height: 1.2; }
+        .stat-info .stat-label { font-size: 0.88rem; color: #64748b; font-weight: 500; }
+        .icon-total { background-color: #eff6ff; color: #2563eb; }
+        .icon-pending { background-color: #fff7ed; color: #ea580c; }
+        .icon-accepted { background-color: #f0fdf4; color: #16a34a; }
+        .icon-success { background-color: #f5f3ff; color: #7c3aed; }
+
+        .filter-wrapper { display: flex; gap: 12px; margin-bottom: 25px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+        .search-input { flex: 1; min-width: 200px; padding: 12px 16px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; outline: none; }
+        .filter-select { padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; background: #fff; color: #334155; }
+        
+        .admin-actions { display: flex; gap: 10px; }
+        .btn-export { background-color: #2563eb; color: white; border: none; padding: 12px 18px; border-radius: 10px; font-size: 0.9rem; cursor: pointer; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+        .btn-clear-all { background-color: #dc2626; color: white; border: none; padding: 12px 18px; border-radius: 10px; font-size: 0.9rem; cursor: pointer; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+
+        .table-responsive { width: 100%; overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 14px; }
+        .dashboard-table { width: 100%; border-collapse: collapse; text-align: left; background: #fff; min-width: 950px; }
+        .dashboard-table th, .dashboard-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; font-size: 0.92rem; }
+        .dashboard-table th { background-color: #f8fafc; color: #475569; font-weight: 600; }
+        .dashboard-table tr:hover { background-color: #f8fafc; }
+
+        .status-badge { padding: 6px 14px; border-radius: 20px; font-size: 0.82rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+        .status-pending { background-color: #fef2f2; color: #dc2626; }
+        .status-accepted { background-color: #f0fdf4; color: #16a34a; }
+        .status-success { background-color: #f5f3ff; color: #7c3aed; }
+        
+        .prio-badge { padding: 4px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: bold; }
+        .prio-ต่ำ { background-color: #f1f5f9; color: #475569; }
+        .prio-ปานกลาง { background-color: #fef3c7; color: #d97706; }
+        .prio-เร่งด่วนที่สุด { background-color: #fee2e2; color: #dc2626; animation: blinker 1.5s linear infinite; }
+        @keyframes blinker { 50% { opacity: 0.4; } }
+
+        .rating-stars { display: inline-flex; gap: 3px; color: #cbd5e1; font-size: 0.88rem; margin-top: 6px; }
+        .rating-stars .active-star { color: #f59e0b; }
+        .rating-select { font-size: 0.8rem; padding: 4px; border-radius: 6px; border: 1px solid #cbd5e1; margin-top: 6px; outline: none; }
+
+        .comment-area { margin-top: 8px; font-size: 0.82rem; display: flex; flex-direction: column; gap: 6px; }
+        .comment-text { color: #334155; background: #f8fafc; padding: 8px; border-radius: 6px; border-left: 3px solid #544333; }
+        .comment-input-box { display: flex; gap: 6px; }
+        .comment-input { flex: 1; padding: 6px; font-size: 0.8rem; border: 1px solid #cbd5e1; border-radius: 6px; outline: none; }
+        .comment-btn { padding: 4px 10px; background: #544333; color: white; border: none; border-radius: 6px; font-size: 0.8rem; cursor: pointer; }
+
+        .custom-alert { display: none; position: fixed; top: 30px; right: 30px; background: #ffffff; padding: 18px 28px; border-left: 5px solid #16a34a; border-radius: 12px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); z-index: 1000; align-items: center; gap: 15px; animation: slideIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes slideIn { from { transform: translateX(120%); } to { transform: translateX(0); } }
+
+        @media (max-width: 1200px) { .map-grid { grid-template-columns: repeat(4, 1fr); } }
+        @media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .map-grid { grid-template-columns: repeat(3, 1fr); } }
+        @media (max-width: 768px) { .category-grid { grid-template-columns: repeat(3, 1fr); } .filter-wrapper { flex-direction: column; align-items: stretch; } .main-card { padding: 25px; } }
+        @media (max-width: 550px) { .map-grid { grid-template-columns: repeat(2, 1fr); } .stats-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+    <div id="success-alert" class="custom-alert">
+        <i class="fa-solid fa-circle-check" style="font-size: 1.6rem; color: #16a34a;"></i>
+        <div>
+            <h4 id="alert-title" style="font-weight:700; color:#0f172a;">ส่งรายงานปัญหาสำเร็จ!</h4>
+            <p style="font-size: 0.85rem; color: #64748b;">ระบบส่วนกลางรับเรื่องและจัดคิวงานเรียบร้อย</p>
+        </div>
+    </div>
+
+    <div class="container">
+        
+        <header class="header-banner">
+            <h1>ระบบรายงานปัญหาในโรงเรียน</h1>
+        </header>
+
+        <nav class="nav-tabs">
+            <div class="tab-item active" id="tab-report" onclick="switchPage('report')">
+                <i class="fa-solid fa-pen-to-square"></i> ฟอร์มรายงานปัญหา
+            </div>
+            <div class="tab-item" id="tab-admin" onclick="switchPage('admin')">
+                <i class="fa-solid fa-chart-line"></i> แดชบอร์ดช่างและผู้ดูแล
+            </div>
+        </nav>
+
+        <main class="main-card">
+            
+            <div id="page-report" class="page-content active">
+                <div class="card-title">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    <h2>กรอกข้อมูลแจ้งซ่อมบำรุง</h2>
+                </div>
+                <form id="reportForm" onsubmit="handleFormSubmit(event)">
+                    <p class="category-label">เลือกหมวดหมู่ปัญหา (แยกตามแถบสีระบบ)</p>
+                    <div class="category-grid">
+                        <label class="category-item"><input type="radio" name="category" value="อาคารสถานที่" checked><div class="category-box"><i class="fa-solid fa-building"></i><span>อาคารสถานที่</span></div></label>
+                        <label class="category-item"><input type="radio" name="category" value="อุปกรณ์การเรียน"><div class="category-box"><i class="fa-solid fa-laptop"></i><span>อุปกรณ์การเรียน</span></div></label>
+                        <label class="category-item"><input type="radio" name="category" value="ระบบน้ำประปา"><div class="category-box"><i class="fa-solid fa-droplet"></i><span>ระบบน้ำประปา</span></div></label>
+                        <label class="category-item"><input type="radio" name="category" value="ระบบไฟฟ้า"><div class="category-box"><i class="fa-solid fa-plug"></i><span>ระบบไฟฟ้า</span></div></label>
+                        <label class="category-item"><input type="radio" name="category" value="ความสะอาด"><div class="category-box"><i class="fa-solid fa-broom"></i><span>ความสะอาด</span></div></label>
+                        <label class="category-item"><input type="radio" name="category" value="อื่นๆ"><div class="category-box"><i class="fa-solid fa-ellipsis"></i><span>อื่นๆ</span></div></label>
+                    </div>
+
+                    <div class="form-group"><input type="text" id="formTitle" class="form-control" placeholder="หัวข้อปัญหาหลัก (เช่น หน้าต่างแตก, เครื่องปรับอากาศเสีย) *" required></div>
+                    
+                    <div class="form-group">
+                        <textarea id="formDetail" class="form-control" placeholder="รายละเอียดเนื้อหาเพิ่มเติม (ระบุอาการเสียเพิ่มเติมเพื่อให้ช่างเตรียมเครื่องมือถูกประเภท) *" maxlength="300" oninput="updateCharCount()" required></textarea>
+                        <div class="char-counter" id="charCount">0 / 300 ตัวอักษร</div>
+                    </div>
+
+                    <p class="category-label">ระดับความเร่งด่วนของปัญหา *</p>
+                    <div class="priority-wrapper">
+                        <label class="priority-radio"><input type="radio" name="priority" value="ต่ำ"> ต่ำ (ทั่วไป)</label>
+                        <label class="priority-radio" style="color: #d97706;"><input type="radio" name="priority" value="ปานกลาง" checked> ปานกลาง</label>
+                        <label class="priority-radio" style="color: #dc2626; font-weight: bold;"><input type="radio" name="priority" value="เร่งด่วนที่สุด"> 🚨 เร่งด่วนที่สุด</label>
+                    </div>
+                    
+                    <div class="map-selector-box">
+                        <p><i class="fa-solid fa-map-pin" style="color:#544333;"></i> 📍 แผนที่จำลอง: คลิกเลือกอาคารหรือห้องที่รายงานพบปัญหา *</p>
+                        <div class="map-grid">
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ตึก 10')">ตึก 10</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ตึก 9')">ตึก 9</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ตึก 6')">ตึก 6</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ตึก 5')">ตึก 5</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ตึก 4')">ตึก 4</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ตึก 3')">ตึก 3</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'สวนป่า')">สวนป่า</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ใต้โดม')">ใต้โดม</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'หอประชุม')">หอประชุม</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ห้องสมุด')">ห้องสมุด</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ตึกดนตรี')">ตึกดนตรี</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'หน้าเวที')">หน้าเวที</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'โรงอาหาร')">โรงอาหาร</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'สหกรณ์')">สหกรณ์</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'สนามบอล')">สนามบอล</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'ศาลาผู้ปกครอง')">ศาลาผู้ปกครอง</div>
+                            <div class="map-room-btn" onclick="selectRoom(this, 'สนามกีฬาอินทพันธุ์')">สนามกีฬาอินทพันธุ์</div>
+                        </div>
+                        <input type="hidden" id="formLocation" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="file-upload-box" for="file-input">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                            <p style="font-weight: 500; color:#475569;">คลิกอัปโหลดหรือแนบไฟล์รูปภาพหลักฐานความเสียหาย (ถ้ามี)</p>
+                            <input type="file" id="file-input" accept="image/*" style="display:none;" onchange="previewImage(event)">
+                        </label>
+                        <div class="preview-container" id="previewWrapper">
+                            <button type="button" class="btn-remove-preview" onclick="removePreview()">&times;</button>
+                            <img src="" class="preview-image" id="imagePreview" alt="Preview">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <input type="text" id="formReporter" class="form-control" placeholder="ชื่อผู้ส่งรายงาน หรือ ชั้นเรียน (เช่น นร.สมศักดิ์ ม.6/1, ครูเวรประจำวัน) *" required>
+                    </div>
+                    <button type="submit" class="btn-submit"><i class="fa-solid fa-paper-plane"></i> บันทึกข้อมูลรายงานปัญหา</button>
+                </form>
+            </div>
+
+            <div id="page-admin" class="page-content">
+                <div class="card-title">
+                    <i class="fa-solid fa-chart-bar"></i>
+                    <h2>ศูนย์ควบคุมและจัดการบริหารงานซ่อมบำรุง</h2>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-icon icon-total"><i class="fa-solid fa-list-check"></i></div><div class="stat-info"><div class="stat-value" id="stat-total">0</div><div class="stat-label">เรื่องทั้งหมด</div></div></div>
+                    <div class="stat-card"><div class="stat-icon icon-pending"><i class="fa-solid fa-clock"></i></div><div class="stat-info"><div class="stat-value" id="stat-pending">0</div><div class="stat-label">รอดำเนินการ</div></div></div>
+                    <div class="stat-card"><div class="stat-icon icon-accepted"><i class="fa-solid fa-spinner"></i></div><div class="stat-info"><div class="stat-value" id="stat-accepted">0</div><div class="stat-label">รับเรื่องแล้ว</div></div></div>
+                    <div class="stat-card"><div class="stat-icon icon-success"><i class="fa-solid fa-circle-check"></i></div><div class="stat-info"><div class="stat-value" id="stat-success">0</div><div class="stat-label">แก้ไขสำเร็จ</div></div></div>
+                </div>
+
+                <div class="filter-wrapper">
+                    <div style="display: flex; gap: 8px; flex: 1; flex-wrap: wrap;">
+                        <input type="text" id="searchBox" class="search-input" placeholder="🔍 ค้นหาคีย์เวิร์ดละเอียดด่วน (ID, พิกัดตึก, รายชื่อผู้แจ้ง...)" onkeyup="filterTable()">
+                        <select id="categoryFilter" class="filter-select" onchange="filterTable()">
+                            <option value="all">ทุกหมวดหมู่</option>
+                            <option value="อาคารสถานที่">อาคารสถานที่</option>
+                            <option value="อุปกรณ์การเรียน">อุปกรณ์การเรียน</option>
+                            <option value="ระบบน้ำประปา">ระบบน้ำประปา</option>
+                            <option value="ระบบไฟฟ้า">ระบบไฟฟ้า</option>
+                            <option value="ความสะอาด">ความสะอาด</option>
+                            <option value="อื่นๆ">อื่นๆ</option>
+                        </select>
+                        <select id="statusFilter" class="filter-select" onchange="filterTable()">
+                            <option value="all">ทุกสถานะปฏิบัติงาน</option>
+                            <option value="รอดำเนินการ">รอดำเนินการ</option>
+                            <option value="รับเรื่องแล้ว">รับเรื่องแล้ว</option>
+                            <option value="แก้ไขแล้ว">แก้ไขแล้ว</option>
+                        </select>
+                    </div>
+                    <div class="admin-actions">
+                        <button class="btn-export" onclick="exportToCSV()"><i class="fa-solid fa-file-excel"></i> ส่งออกไฟล์ Excel</button>
+                        <button class="btn-clear-all" onclick="clearAllData()"><i class="fa-solid fa-trash-can"></i> ล้างระบบ</button>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="dashboard-table" id="reportTable">
+                        <thead>
+                            <tr>
+                                <th>ID / ระดับปัญหา</th>
+                                <th>วันที่แจ้ง</th>
+                                <th>หมวดหมู่</th>
+                                <th>รายละเอียดปัญหา</th>
+                                <th>สถานที่เกิดเหตุ</th>
+                                <th>ผู้แจ้งเรื่อง</th>
+                                <th>สถานะปฏิบัติงาน / คะแนนประเมินดาว</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        let globalReports = [];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(initFirebaseSync, 1000);
+        });
+
+        function initFirebaseSync() {
+            if (!window.onValueData || !window.dbRef) {
+                setTimeout(initFirebaseSync, 500);
+                return;
+            }
+            window.onValueData(window.dbRef, (snapshot) => {
+                const data = snapshot.val();
+                globalReports = [];
+                if (data) {
+                    Object.keys(data).forEach(key => {
+                        globalReports.push({ firebaseKey: key, ...data[key] });
+                    });
+                    globalReports.reverse();
+                }
+                renderDashboard(globalReports);
+            });
+        }
+
+        function updateCharCount() {
+            let len = document.getElementById('formDetail').value.length;
+            document.getElementById('charCount').innerText = len + " / 300 ตัวอักษร";
+        }
+
+        function previewImage(event) {
+            let input = event.target;
+            if (input.files && input.files[0]) {
+                let reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('imagePreview').src = e.target.result;
+                    document.getElementById('previewWrapper').style.display = 'block';
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function removePreview() {
+            document.getElementById('file-input').value = "";
+            document.getElementById('imagePreview').src = "";
+            document.getElementById('previewWrapper').style.display = 'none';
+        }
+
+        function selectRoom(element, roomName) {
+            let buttons = document.querySelectorAll('.map-room-btn');
+            buttons.forEach(btn => btn.classList.remove('selected'));
+            element.classList.add('selected');
+            document.getElementById('formLocation').value = roomName;
+        }
+
+        function switchPage(pageName) {
+            if (pageName === 'admin') {
+                let password = prompt("กรุณากรอกรหัสผ่านเพื่อเข้าใช้งานแดชบอร์ด:");
+                if (password === "Mypasswordis69") {
+                    // ผ่าน
+                } else {
+                    if (password !== null) alert("รหัสผ่านไม่ถูกต้อง! ปฏิเสธการเข้าถึงข้อมูล");
+                    return; 
+                }
+            }
+            document.getElementById('page-report').classList.remove('active');
+            document.getElementById('page-admin').classList.remove('active');
+            document.getElementById('tab-report').classList.remove('active');
+            document.getElementById('tab-admin').classList.remove('active');
+
+            if(pageName === 'report') {
+                document.getElementById('page-report').classList.add('active');
+                document.getElementById('tab-report').classList.add('active');
+            } else if(pageName === 'admin') {
+                document.getElementById('page-admin').classList.add('active');
+                document.getElementById('tab-admin').classList.add('active');
+            }
+        }
+
+        function playSound() {
+            try {
+                let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                let oscillator = audioCtx.createOscillator();
+                let gainNode = audioCtx.createGain();
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); 
+                gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.15);
+            } catch(e) { console.log(e); }
+        }
+
+        function getFirebaseRef(path) {
+            return ref(window.dbInstance, path);
+        }
+
+        function handleFormSubmit(event) {
+            event.preventDefault();
+            let category = document.querySelector('input[name="category"]:checked').value;
+            let title = document.getElementById('formTitle').value;
+            let detail = document.getElementById('formDetail').value;
+            let location = document.getElementById('formLocation').value;
+            let reporter = document.getElementById('formReporter').value;
+            let priority = document.querySelector('input[name="priority"]:checked').value;
+
+            if(!location) { return alert('กรุณาคลิกเลือกจุดปักหมุดอาคารบนแผนที่จำลองก่อนครับ!'); }
+            
+            let now = new Date();
+            let dateStr = now.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + " " + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + " น.";
+            let ticketId = "TCK-" + Math.floor(1000 + Math.random() * 9000);
+
+            let newReport = {
+                id: ticketId,
+                date: dateStr,
+                category: category,
+                title: title + " (" + detail + ")",
+                location: location,
+                reporter: reporter,
+                priority: priority,
+                status: 'รอดำเนินการ',
+                comment: '',
+                rating: 0
+            };
+
+            if (window.pushData && window.dbRef) {
+                window.pushData(window.dbRef, newReport);
+            }
+
+            document.getElementById('reportForm').reset();
+            document.querySelectorAll('.map-room-btn').forEach(btn => btn.classList.remove('selected'));
+            document.getElementById('formLocation').value = '';
+            document.getElementById('charCount').innerText = "0 / 300 ตัวอักษร";
+            removePreview();
+            
+            playSound();
+            let alertBox = document.getElementById('success-alert');
+            document.getElementById('alert-title').innerText = "ส่งรายงานปัญหาสำเร็จ! เลขรหัสเคสคือ " + ticketId;
+            alertBox.style.display = 'flex';
+            setTimeout(() => { alertBox.style.display = 'none'; }, 4000);
+        }
+
+        function renderDashboard(reports) {
+            let tableBody = document.getElementById('tableBody');
+            tableBody.innerHTML = '';
+
+            document.getElementById('stat-total').innerText = reports.length;
+            let pending = 0, accepted = 0, success = 0;
+
+            if (reports.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#94a3b8; padding:50px; font-size:1rem;">❌ ระบบว่าง ไม่มีรายการแจ้งเรื่องค้างในระบบขณะนี้</td></tr>`;
+                document.getElementById('stat-pending').innerText = '0';
+                document.getElementById('stat-accepted').innerText = '0';
+                document.getElementById('stat-success').innerText = '0';
+                return;
+            }
+
+            reports.forEach((item, index) => {
+                let badgeClass = 'status-pending';
+                if(item.status === 'รอดำเนินการ') pending++;
+                else if(item.status === 'รับเรื่องแล้ว') { accepted++; badgeClass = 'status-accepted'; }
+                else if(item.status === 'แก้ไขแล้ว') { success++; badgeClass = 'status-success'; }
+
+                let tr = document.createElement('tr');
+                tr.setAttribute('data-status', item.status);
+                tr.setAttribute('data-category', item.category);
+                
+                let starHtml = '';
+                if(item.status === 'แก้ไขแล้ว') {
+                    starHtml += `<div class="rating-stars">`;
+                    for(let s=1; s<=5; s++) {
+                        starHtml += `<i class="fa-solid fa-star ${s <= (item.rating || 0) ? 'active-star' : ''}"></i>`;
+                    }
+                    starHtml += `</div><br><select class="rating-select" onchange="setRating('${item.firebaseKey}', this.value)"><option value="0">ประเมินดาว...</option><option value="5" ${item.rating==5?'selected':''}>5 ดาว</option><option value="4" ${item.rating==4?'selected':''}>4 ดาว</option><option value="3" ${item.rating==3?'selected':''}>3 ดาว</option><option value="1" ${item.rating==1?'selected':''}>1 ดาว</option></select>`;
+                }
+
+                tr.innerHTML = `
+                    <td>
+                        <div style="font-weight:700; color:#0f172a; margin-bottom:3px;">${item.id}</div>
+                        <span class="prio-badge prio-${item.priority}">${item.priority}</span>
+                    </td>
+                    <td style="color: #64748b; font-size:0.85rem;">${item.date}</td>
+                    <td><span style="font-size:0.8rem; background:#f8fafc; padding:4px 8px; border:1px solid #e2e8f0; border-radius:6px; font-weight:500;">${item.category}</span></td>
+                    <td style="font-weight: 500; max-width: 250px; word-wrap: break-word;">${item.title}</td>
+                    <td style="color:#2563eb; font-weight: 700;"><i class="fa-solid fa-location-dot" style="font-size:0.8rem;"></i> ${item.location}</td>
+                    <td style="color:#475569;">${item.reporter}</td>
+                    <td>
+                        <span class="status-badge ${badgeClass}" style="cursor:pointer; font-size:0.82rem;" onclick="cycleStatus('${item.firebaseKey}', '${item.status}')" title="คลิกสลับสถานะ">
+                            ${item.status}
+                        </span>
+                        ${starHtml}
+                        <div class="comment-area">
+                            ${item.comment ? `<div class="comment-text">📌 <b>ช่างบันทึก:</b> ${item.comment}</div>` : ''}
+                            <div class="comment-input-box">
+                                <input type="text" class="comment-input" id="note-${item.firebaseKey}" placeholder="ความคืบหน้าซ่อม...">
+                                <button class="comment-btn" onclick="addComment('${item.firebaseKey}')">เซฟ</button>
+                            </div>
+                        </div>
+                    </td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+            document.getElementById('stat-pending').innerText = pending;
+            document.getElementById('stat-accepted').innerText = accepted;
+            document.getElementById('stat-success').innerText = success;
+            filterTable();
+        }
+
+        function setRating(key, value) {
+            if (!window.updateData || !window.dbInstance) return;
+            let updates = {};
+            updates['/reports/' + key + '/rating'] = parseInt(value);
+            window.updateData(getFirebaseRef('/'), updates);
+        }
+
+        function cycleStatus(key, currentStatus) {
+            if (!window.updateData || !window.dbInstance) return;
+            let nextStatus = 'รอดำเนินการ';
+            if (currentStatus === 'รอดำเนินการ') nextStatus = 'รับเรื่องแล้ว';
+            else if (currentStatus === 'รับเรื่องแล้ว') nextStatus = 'แก้ไขแล้ว';
+            
+            let updates = {};
+            updates['/reports/' + key + '/status'] = nextStatus;
+            window.updateData(getFirebaseRef('/'), updates);
+        }
+
+        function addComment(key) {
+            let noteVal = document.getElementById(`note-${key}`).value;
+            if(!noteVal.trim() || !window.updateData || !window.dbInstance) return;
+            
+            let updates = {};
+            updates['/reports/' + key + '/comment'] = noteVal;
+            window.updateData(getFirebaseRef('/'), updates);
+        }
+
+        function clearAllData() {
+            if(confirm('ยืนยันล้างข้อมูลในระบบ Firebase ทั้งหมด?')) { 
+                if (window.removeData && window.dbRef) {
+                    window.removeData(window.dbRef);
+                }
+            }
+        }
+
+        function filterTable() {
+            let searchVal = document.getElementById('searchBox').value.toLowerCase();
+            let statusVal = document.getElementById('statusFilter').value;
+            let categoryVal = document.getElementById('categoryFilter').value;
+            let tr = document.getElementById('tableBody').getElementsByTagName('tr');
+
+            for (let i = 0; i < tr.length; i++) {
+                let rStatus = tr[i].getAttribute('data-status') || '';
+                let rCategory = tr[i].getAttribute('data-category') || '';
+                let textMatch = false;
+                let cells = tr[i].getElementsByTagName('td');
+                if (cells.length > 1) {
+                    for(let j=0; j<cells.length-1; j++) {
+                        if(cells[j].innerText.toLowerCase().includes(searchVal)) { textMatch = true; break; }
+                    }
+                    let sMatch = (statusVal === 'all') || (rStatus === statusVal);
+                    let cMatch = (categoryVal === 'all') || (rCategory === categoryVal);
+                    tr[i].style.display = (textMatch && sMatch && cMatch) ? "" : "none";
+                }
+            }
+        }
+
+        function exportToCSV() {
+            if(globalReports.length === 0) return alert('ไม่มีข้อมูล');
+            let csv = "\uFEFFID,ความสำคัญ,วันที่,หมวดหมู่,รายละเอียด,สถานที่,ผู้แจ้ง,สถานะ,ดาวประเมิน\n";
+            globalReports.forEach(item => {
+                csv += `"${item.id}","${item.priority}","${item.date}","${item.category}","${item.title.replace(/"/g, '""')}","${item.location}","${item.reporter}","${item.status}","${item.rating || 0}"\n`;
+            });
+            let link = document.createElement("a");
+            link.setAttribute("href", URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })));
+            link.setAttribute("download", `รายงานรวมงานซ่อม.csv`);
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
